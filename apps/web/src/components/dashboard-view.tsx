@@ -6,6 +6,7 @@ import type { Booking, EventType } from "./demo-data";
 import { frontendApi } from "./api-adapter";
 import { Icon } from "./icons";
 import { Avatar, Badge, ButtonLink, EmptyState, Metric, PageHeader, SectionHeader } from "./ui";
+import { ActivityChart, InsightsPanel, MiniCalendar } from "./insights-panels";
 import { useWorkspaceAccess } from "./workspace-access";
 
 function calendarMonthKey(value: Date, timeZone: string) {
@@ -43,29 +44,36 @@ export function DashboardView() {
       <section className="metric-grid" aria-label="Booking overview">
         {metrics.map((metric) => <Metric key={metric.label} {...metric} />)}
       </section>
+      <InsightsPanel bookings={bookings} events={eventTypes} timeZone={workspaceTimeZone} now={now} />
       <div className="dashboard-grid">
-        <section className="panel upcoming-panel">
-          <SectionHeader title="Upcoming bookings" description="Your next confirmed and pending meetings" action={<Link className="text-link" href="/bookings">View all <Icon name="arrow-right" size={14} /></Link>} />
-          <div className="booking-list">
-            {upcoming.map((booking) => (
-              <Link href={`/bookings?selected=${booking.id}`} className="booking-row" key={booking.id}>
-                <div className="date-chip"><strong>{new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: workspaceTimeZone }).format(new Date(booking.startsAt))}</strong><span>{new Intl.DateTimeFormat("en-US", { month: "short", timeZone: workspaceTimeZone }).format(new Date(booking.startsAt))}</span></div>
-                <div className="booking-main"><div><strong>{booking.invitee}</strong><Badge tone={booking.status === "pending" ? "warning" : "success"} dot>{booking.status}</Badge></div><span>{booking.eventTitle}</span><small><Icon name="clock" size={14} />{booking.timeLabel}<i>·</i><Icon name="team" size={14} />{booking.hostName}</small></div>
-                <Avatar name={booking.invitee} size="sm" />
-                <Icon name="arrow-right" size={16} />
-              </Link>
-            ))}
-          </div>
-          {upcoming.length === 0 && !error && <EmptyState icon="calendar" title="No upcoming bookings" description="New confirmed bookings will appear here." />}
-        </section>
-        <aside className="panel quick-panel">
-          <SectionHeader title="Quick actions" />
-          <div className="quick-actions">
-            {canManage && <Link href="/event-types/new"><span className="quick-icon"><Icon name="plus" /></span><div><strong>New event type</strong><small>Create a booking experience</small></div><Icon name="arrow-right" /></Link>}
-            {canManage && <Link href="/availability"><span className="quick-icon"><Icon name="availability" /></span><div><strong>Update availability</strong><small>Adjust your working hours</small></div><Icon name="arrow-right" /></Link>}
-            {publicEvent && <Link href={`/book/${publicEvent.slug}`}><span className="quick-icon"><Icon name="link" /></span><div><strong>Share a booking link</strong><small>Preview the invitee flow</small></div><Icon name="arrow-right" /></Link>}
-          </div>
-        </aside>
+        <div className="dashboard-column">
+          <section className="panel upcoming-panel">
+            <SectionHeader title="Upcoming bookings" description="Your next confirmed and pending meetings" action={<Link className="text-link" href="/bookings">View all <Icon name="arrow-right" size={14} /></Link>} />
+            <div className="booking-list">
+              {upcoming.map((booking) => (
+                <Link href={`/bookings?selected=${booking.id}`} className="booking-row" key={booking.id}>
+                  <div className="date-chip"><strong>{new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: workspaceTimeZone }).format(new Date(booking.startsAt))}</strong><span>{new Intl.DateTimeFormat("en-US", { month: "short", timeZone: workspaceTimeZone }).format(new Date(booking.startsAt))}</span></div>
+                  <div className="booking-main"><div><strong>{booking.invitee}</strong><Badge tone={booking.status === "pending" ? "warning" : "success"} dot>{booking.status}</Badge></div><span>{booking.eventTitle}</span><small><Icon name="clock" size={14} />{booking.timeLabel}<i>·</i><Icon name="team" size={14} />{booking.hostName}</small></div>
+                  <Avatar name={booking.invitee} size="sm" />
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+              ))}
+            </div>
+            {upcoming.length === 0 && !error && <EmptyState icon="calendar" title="No upcoming bookings" description="New confirmed bookings will appear here." />}
+          </section>
+          <ActivityChart bookings={bookings} timeZone={workspaceTimeZone} now={now} />
+        </div>
+        <div className="dashboard-side">
+          <aside className="panel quick-panel">
+            <SectionHeader title="Quick actions" />
+            <div className="quick-actions">
+              {canManage && <Link href="/event-types/new"><span className="quick-icon"><Icon name="plus" /></span><div><strong>New event type</strong><small>Create a booking experience</small></div><Icon name="arrow-right" /></Link>}
+              {canManage && <Link href="/availability"><span className="quick-icon"><Icon name="availability" /></span><div><strong>Update availability</strong><small>Adjust your working hours</small></div><Icon name="arrow-right" /></Link>}
+              {publicEvent && <Link href={`/book/${publicEvent.slug}`}><span className="quick-icon"><Icon name="link" /></span><div><strong>Share a booking link</strong><small>Preview the invitee flow</small></div><Icon name="arrow-right" /></Link>}
+            </div>
+          </aside>
+          <MiniCalendar key={workspaceTimeZone} bookings={bookings} timeZone={workspaceTimeZone} now={now} />
+        </div>
       </div>
       <section className="panel event-summary-panel">
         <SectionHeader title="Active event types" description="The links currently accepting bookings" action={canManage ? <Link className="text-link" href="/event-types">Manage event types <Icon name="arrow-right" size={14} /></Link> : undefined} />
