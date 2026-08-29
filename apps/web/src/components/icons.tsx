@@ -6,11 +6,15 @@ export type IconName =
   | "availability"
   | "bookings"
   | "calendar"
+  | "chart"
   | "check"
   | "chevron-down"
+  | "chevron-left"
+  | "chevron-right"
   | "clock"
   | "copy"
   | "dashboard"
+  | "download"
   | "event-types"
   | "external"
   | "globe"
@@ -26,6 +30,7 @@ export type IconName =
   | "sparkles"
   | "team"
   | "trash"
+  | "trending-up"
   | "video"
   | "x";
 
@@ -50,11 +55,15 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
     availability: <><path d="M4 5h16v15H4z" /><path d="M8 3v4M16 3v4M4 9h16" /><path d="m8 14 2 2 5-5" /></>,
     bookings: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 2v4M16 2v4M4 9h16M8 13h3M8 16h6" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M8 3v4M16 3v4M3 10h18" /></>,
+    chart: <><path d="M4 20V4" /><path d="M4 20h16" /><path d="M8 16v-5" /><path d="M12 16V8" /><path d="M16 16v-3" /><path d="M20 16V6" /></>,
     check: <path d="m5 12 4 4L19 6" />,
     "chevron-down": <path d="m7 10 5 5 5-5" />,
+    "chevron-left": <path d="m14 6-6 6 6 6" />,
+    "chevron-right": <path d="m10 6 6 6-6 6" />,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
     dashboard: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
+    download: <><path d="M12 3v11" /><path d="m7 10 5 5 5-5" /><path d="M4 21h16" /></>,
     "event-types": <><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><path d="M8 9h8M8 13h5" /></>,
     external: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" /></>,
     globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>,
@@ -70,6 +79,7 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
     sparkles: <><path d="m12 3 1.1 3.1L16 7.3l-2.9 1.1L12 12l-1.1-3.6L8 7.3l2.9-1.2L12 3Z" /><path d="m18.5 13 .7 2.1 2 .7-2 .8-.7 2.1-.8-2.1-2-.8 2-.7.8-2.1ZM5.5 14l.7 1.7 1.8.8-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.8.7-1.7Z" /></>,
     team: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2" /><path d="M15 15a5 5 0 0 1 6 5" /></>,
     trash: <><path d="M4 7h16M9 3h6l1 4H8l1-4ZM7 7l1 14h8l1-14M10 11v6M14 11v6" /></>,
+    "trending-up": <><path d="m3 17 6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
     video: <><rect x="3" y="6" width="13" height="12" rx="3" /><path d="m16 10 5-3v10l-5-3" /></>,
     x: <><path d="m6 6 12 12M18 6 6 18" /></>,
   };
