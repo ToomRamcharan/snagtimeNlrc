@@ -22,6 +22,9 @@ export function AvailabilityEditor() {
   const [dirty, setDirty] = useState(false);
   const [loadState, setLoadState] = useState<AvailabilityLoadState>("loading");
   const [error, setError] = useState("");
+  const [copySource, setCopySource] = useState<number | null>(null);
+  const [copyTargets, setCopyTargets] = useState<Set<number>>(new Set());
+  const copyCloseRef = useRef<HTMLButtonElement>(null);
   const editRevision = useRef(0);
   const loadRevision = useRef(0);
 
@@ -67,6 +70,18 @@ export function AvailabilityEditor() {
   const dateCounts = overrides.reduce((counts, item) => counts.set(item.dateKey, (counts.get(item.dateKey) ?? 0) + 1), new Map<string, number>());
   const conflictingDates = new Set([...dateCounts].filter(([, count]) => count > 1).map(([date]) => date));
   const nextUnusedDate = () => { const date = new Date(`${nextDate()}T12:00:00Z`); while (overrides.some((item) => item.dateKey === date.toISOString().slice(0, 10))) date.setUTCDate(date.getUTCDate() + 1); return date.toISOString().slice(0, 10); };
+  const openCopy = copySource !== null ? days[copySource] : null;
+  useEffect(() => { if (copySource === null) return; const prior = document.body.style.overflow; document.body.style.overflow = "hidden"; window.requestAnimationFrame(() => copyCloseRef.current?.focus()); return () => { document.body.style.overflow = prior; }; }, [copySource]);
+  const closeCopy = () => { setCopySource(null); setCopyTargets(new Set()); };
+  const toggleCopyTarget = (index: number) => setCopyTargets((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; });
+  const applyCopy = () => {
+    if (copySource === null || copyTargets.size === 0) return;
+    const source = days[copySource];
+    if (!source) return;
+    markEdited();
+    setDays((items) => items.map((day, index) => copyTargets.has(index) ? { ...day, enabled: true, windows: source.windows.map((window) => ({ ...window, id: crypto.randomUUID() })) } : day));
+    closeCopy();
+  };
 
   if (!canManage) return <div className="page-stack"><PageHeader title="Availability" /><section className="panel error-state" role="alert"><span><Icon name="x" /></span><h2>Organizer access required</h2><p>Your workspace role cannot change availability.</p></section></div>;
   if (loadState === "loading") return <div className="page-stack"><PageHeader eyebrow="Schedule · Working hours" title="Availability" description="Define when people can book you. Event rules and calendar conflicts are applied on top." /><div className="sync-note" role="status"><span className="spinner" />Loading availability…</div></div>;
@@ -84,7 +99,10 @@ export function AvailabilityEditor() {
           {days.map((day, dayIndex) => <div className={`schedule-day ${!day.enabled ? "is-off" : ""}`} key={day.day}>
             <div className="day-toggle"><Toggle checked={day.enabled} onChange={(enabled) => patchDay(dayIndex, { enabled, windows: enabled && day.windows.length === 0 ? [{ id: crypto.randomUUID(), start: "9:00 AM", end: "5:00 PM" }] : day.windows })} label={`${day.day} availability`} /><strong>{day.short}</strong></div>
             <div className="day-windows">{day.enabled ? day.windows.map((window, windowIndex) => <div className="time-window" role="group" aria-label={`${day.day} time window ${windowIndex + 1}`} key={window.id}><select aria-label={`Start time for ${day.day} window ${windowIndex + 1}`} value={window.start} onChange={(e) => patchWindow(dayIndex, windowIndex, { start: e.target.value })}>{["8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM"].map((time) => <option key={time}>{time}</option>)}</select><span aria-hidden="true">–</span><select aria-label={`End time for ${day.day} window ${windowIndex + 1}`} value={window.end} onChange={(e) => patchWindow(dayIndex, windowIndex, { end: e.target.value })}>{["12:00 PM", "1:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:00 PM"].map((time) => <option key={time}>{time}</option>)}</select><button type="button" className="icon-button" aria-label={`Remove ${day.day} time window`} onClick={() => patchDay(dayIndex, { windows: day.windows.filter((_, i) => i !== windowIndex) })}><Icon name="trash" size={16} /></button></div>) : <span className="unavailable-label">Unavailable</span>}</div>
-            <button type="button" className="icon-button add-window" aria-label={`Add ${day.day} time window`} disabled={!day.enabled} onClick={() => patchDay(dayIndex, { windows: [...day.windows, { id: crypto.randomUUID(), start: "1:00 PM", end: "5:00 PM" }] })}><Icon name="plus" /></button>
+            <div className="day-actions">
+              <button type="button" className="icon-button" aria-label={`Copy ${day.day} hours to other days`} disabled={!day.enabled || day.windows.length === 0} title="Copy these hours to other days" onClick={() => setCopySource(dayIndex)}><Icon name="copy" /></button>
+              <button type="button" className="icon-button add-window" aria-label={`Add ${day.day} time window`} disabled={!day.enabled} onClick={() => patchDay(dayIndex, { windows: [...day.windows, { id: crypto.randomUUID(), start: "1:00 PM", end: "5:00 PM" }] })}><Icon name="plus" /></button>
+            </div>
           </div>)}
         </div>
       </section>
@@ -97,5 +115,13 @@ export function AvailabilityEditor() {
       <section className="panel"><SectionHeader title="Date overrides" description="Use different hours on a specific date" action={<ActionButton icon="plus" variant="secondary" onClick={() => patchOverrides((items) => [...items, { dateKey: nextUnusedDate(), isAvailable: true, startMinute: 540, endMinute: 1020 }])}>Add override</ActionButton>} /><div className="exception-list">{overrides.filter((item) => item.isAvailable).map((item, index) => <div className={`exception-row ${conflictingDates.has(item.dateKey) ? "has-conflict" : ""}`} key={item.id ?? `${item.dateKey}-${index}`}><span className="exception-icon"><Icon name="calendar" /></span><div><input type="date" value={item.dateKey} onChange={(event) => patchOverrides((items) => items.map((current) => current === item ? { ...current, dateKey: event.target.value } : current))} aria-label="Override date" aria-invalid={conflictingDates.has(item.dateKey)} /><span><input type="time" value={clockValue(item.startMinute, 540)} onChange={(event) => patchOverrides((items) => items.map((current) => current === item ? { ...current, startMinute: clockMinutes(event.target.value) } : current))} aria-label={`Start time for ${item.dateKey}`} /> – <input type="time" value={clockValue(item.endMinute, 1020)} onChange={(event) => patchOverrides((items) => items.map((current) => current === item ? { ...current, endMinute: clockMinutes(event.target.value) } : current))} aria-label={`End time for ${item.dateKey}`} /></span>{conflictingDates.has(item.dateKey) && <small role="alert">This date is already used.</small>}</div><Badge tone="info">Available</Badge><button className="icon-button" onClick={() => patchOverrides((items) => items.filter((current) => current !== item))} aria-label={`Remove override for ${item.dateKey}`}><Icon name="trash" /></button></div>)}</div>{!overrides.some((item) => item.isAvailable) && <div className="empty-state"><p>No date overrides configured.</p></div>}</section>
       <section className="panel"><SectionHeader title="Time off" description="Block a full date" action={<ActionButton icon="plus" variant="secondary" onClick={() => patchOverrides((items) => [...items, { dateKey: nextUnusedDate(), isAvailable: false, startMinute: null, endMinute: null }])}>Add time off</ActionButton>} /><div className="exception-list">{overrides.filter((item) => !item.isAvailable).map((item, index) => <div className={`exception-row ${conflictingDates.has(item.dateKey) ? "has-conflict" : ""}`} key={item.id ?? `${item.dateKey}-off-${index}`}><span className="exception-icon exception-off"><Icon name="calendar" /></span><div><input type="date" value={item.dateKey} onChange={(event) => patchOverrides((items) => items.map((current) => current === item ? { ...current, dateKey: event.target.value } : current))} aria-label="Time-off date" aria-invalid={conflictingDates.has(item.dateKey)} /><span>Unavailable all day</span>{conflictingDates.has(item.dateKey) && <small role="alert">This date is already used.</small>}</div><Badge tone="neutral">Unavailable</Badge><button className="icon-button" onClick={() => patchOverrides((items) => items.filter((current) => current !== item))} aria-label={`Remove time off for ${item.dateKey}`}><Icon name="trash" /></button></div>)}</div>{!overrides.some((item) => !item.isAvailable) && <div className="empty-state"><p>No time off configured.</p></div>}</section>
     </div>
+    {copySource !== null && openCopy && <div className="modal-layer"><button type="button" className="modal-scrim" onClick={closeCopy} aria-label="Close copy dialog" tabIndex={-1} /><div className="copy-modal" role="dialog" aria-modal="true" aria-labelledby="copy-modal-title" onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); closeCopy(); } }}>
+      <header><h2 id="copy-modal-title">Copy {openCopy.day} hours</h2><button ref={copyCloseRef} type="button" className="icon-button" onClick={closeCopy} aria-label="Close copy dialog"><Icon name="x" /></button></header>
+      <p className="copy-modal-summary">{openCopy.windows.map((window) => `${window.start} – ${window.end}`).join(", ")}</p>
+      <div className="copy-modal-days">
+        {days.map((day, index) => index === copySource ? null : <label key={day.day} className={`copy-day ${copyTargets.has(index) ? "is-picked" : ""}`}><input type="checkbox" checked={copyTargets.has(index)} onChange={() => toggleCopyTarget(index)} /><span><strong>{day.day}</strong><small>{day.enabled ? `${day.windows.length} ${day.windows.length === 1 ? "window" : "windows"} — will be replaced` : "Currently unavailable"}</small></span></label>)}
+      </div>
+      <div className="copy-modal-actions"><ActionButton variant="secondary" onClick={closeCopy}>Cancel</ActionButton><ActionButton variant="primary" onClick={applyCopy} disabled={copyTargets.size === 0}>{copyTargets.size === 0 ? "Pick days to copy to" : `Copy to ${copyTargets.size} ${copyTargets.size === 1 ? "day" : "days"}`}</ActionButton></div>
+    </div></div>}
   </div>;
 }

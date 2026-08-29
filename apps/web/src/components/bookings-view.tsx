@@ -5,11 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { Booking, BookingStatus } from "./demo-data";
 import { frontendApi } from "./api-adapter";
 import { bookingsToCsv, exportTimestamp, filterBookingsByDateRange, validateDateRange, type DateRange } from "./booking-insights";
+import { downloadBookingCalendar } from "./download-calendar";
 import { Icon } from "./icons";
 import { Avatar, Badge, EmptyState, PageHeader } from "./ui";
 import { useWorkspaceAccess } from "./workspace-access";
 
 const tones: Record<BookingStatus, "success" | "warning" | "danger"> = { confirmed: "success", pending: "warning", canceled: "danger" };
+const PAGE_SIZE = 10;
+const STATUS_ORDER: Record<BookingStatus, number> = { confirmed: 0, pending: 1, canceled: 2 };
+type SortKey = "date" | "invitee" | "event" | "status";
 
 function notificationCopy(status: Booking["notificationStatus"]) {
   switch (status) {
@@ -39,6 +43,9 @@ export function BookingsView() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>("date");
+  const [sortAscending, setSortAscending] = useState(true);
+  const [page, setPage] = useState(1);
   const drawerRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
@@ -52,6 +59,32 @@ export function BookingsView() {
     const inRange = dateError ? bookings : filterBookingsByDateRange(bookings, dateRange, workspaceTimeZone);
     return inRange.filter((booking) => (status === "all" || booking.status === status) && `${booking.invitee} ${booking.email} ${booking.eventTitle}`.toLowerCase().includes(query.toLowerCase()));
   }, [bookings, query, status, dateRange, dateError, workspaceTimeZone]);
+  const sorted = useMemo(() => {
+    const value = (booking: Booking): string | number => {
+      switch (sortKey) {
+        case "invitee": return booking.invitee.toLowerCase();
+        case "event": return booking.eventTitle.toLowerCase();
+        case "status": return STATUS_ORDER[booking.status];
+        default: return new Date(booking.startsAt).getTime();
+      }
+    };
+    return [...filtered].sort((a, b) => {
+      const left = value(a);
+      const right = value(b);
+      const order = typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right));
+      return sortAscending ? order : -order;
+    });
+  }, [filtered, sortKey, sortAscending]);
+  const filtersKey = `${query}|${status}|${dateRange.from}|${dateRange.to}|${sortKey}|${sortAscending}`;
+  const [appliedFiltersKey, setAppliedFiltersKey] = useState(filtersKey);
+  if (appliedFiltersKey !== filtersKey) {
+    setAppliedFiltersKey(filtersKey);
+    setPage(1);
+  }
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const paged = useMemo(() => sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), [sorted, currentPage]);
+  const toggleSort = (key: SortKey) => { if (sortKey === key) setSortAscending((current) => !current); else { setSortKey(key); setSortAscending(key !== "status"); } };
   const setRange = (patch: Partial<DateRange>) => { setNotice(""); setDateRange((current) => ({ ...current, ...patch })); };
   const clearRange = () => { setNotice(""); setDateRange({ from: "", to: "" }); };
   const exportCsv = () => {
@@ -95,14 +128,23 @@ export function BookingsView() {
     </div>
     {dateError && <p className="range-error" role="alert">{dateError}</p>}
     <section className="panel bookings-panel">
-      <div className="booking-table-head"><span>Invitee</span><span>Event</span><span>Date & time</span><span>Status</span><span /></div>
-      <div className="booking-table">{filtered.map((booking) => <button type="button" className="booking-table-row" key={booking.id} onClick={(event) => { returnFocusRef.current = event.currentTarget; const url = new URL(window.location.href); url.searchParams.set("selected", booking.id); window.history.replaceState(null, "", `${url.pathname}${url.search}`); setSelected(booking); }} aria-haspopup="dialog"><span className="invitee-cell"><Avatar name={booking.invitee} /><span><strong>{booking.invitee}</strong><small>{booking.email}</small></span></span><span><strong>{booking.eventTitle}</strong><small>{booking.duration} min</small></span><span><strong>{booking.dateLabel}</strong><small>{booking.timeLabel}</small></span><span><Badge tone={tones[booking.status]} dot>{booking.status}</Badge></span><span><Icon name="arrow-right" /></span></button>)}</div>
+      <div className="booking-table-head">
+        <button type="button" className={`sort-head ${sortKey === "invitee" ? "is-sorted" : ""}`} onClick={() => toggleSort("invitee")} aria-sort={sortKey === "invitee" ? (sortAscending ? "ascending" : "descending") : undefined}>Invitee<Icon name={sortKey === "invitee" && !sortAscending ? "chevron-down" : "trending-up"} size={12} /></button>
+        <button type="button" className={`sort-head ${sortKey === "event" ? "is-sorted" : ""}`} onClick={() => toggleSort("event")} aria-sort={sortKey === "event" ? (sortAscending ? "ascending" : "descending") : undefined}>Event<Icon name={sortKey === "event" && !sortAscending ? "chevron-down" : "trending-up"} size={12} /></button>
+        <button type="button" className={`sort-head ${sortKey === "date" ? "is-sorted" : ""}`} onClick={() => toggleSort("date")} aria-sort={sortKey === "date" ? (sortAscending ? "ascending" : "descending") : undefined}>Date & time<Icon name={sortKey === "date" && !sortAscending ? "chevron-down" : "trending-up"} size={12} /></button>
+        <button type="button" className={`sort-head ${sortKey === "status" ? "is-sorted" : ""}`} onClick={() => toggleSort("status")} aria-sort={sortKey === "status" ? (sortAscending ? "ascending" : "descending") : undefined}>Status<Icon name={sortKey === "status" && !sortAscending ? "chevron-down" : "trending-up"} size={12} /></button>
+        <span />
+      </div>
+      <div className="booking-table">{paged.map((booking) => <button type="button" className="booking-table-row" key={booking.id} onClick={(event) => { returnFocusRef.current = event.currentTarget; const url = new URL(window.location.href); url.searchParams.set("selected", booking.id); window.history.replaceState(null, "", `${url.pathname}${url.search}`); setSelected(booking); }} aria-haspopup="dialog"><span className="invitee-cell"><Avatar name={booking.invitee} /><span><strong>{booking.invitee}</strong><small>{booking.email}</small></span></span><span><strong>{booking.eventTitle}</strong><small>{booking.duration} min</small></span><span><strong>{booking.dateLabel}</strong><small>{booking.timeLabel}</small></span><span><Badge tone={tones[booking.status]} dot>{booking.status}</Badge></span><span><Icon name="arrow-right" /></span></button>)}</div>
       {filtered.length === 0 && <EmptyState icon="search" title="No bookings found" description="Try changing your search, status, or date filters." />}
       <footer className="table-footer">
-        <span>Showing {filtered.length} of {bookings.length} bookings{(dateRange.from || dateRange.to) && !dateError ? ` · ${dateRange.from || "…"} → ${dateRange.to || "…"}` : ""}</span>
-        {(query || status !== "all" || dateRange.from || dateRange.to) && <button type="button" onClick={() => { setQuery(""); setStatus("all"); clearRange(); }}>Clear all filters</button>}
+        <span>Showing {paged.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{(currentPage - 1) * PAGE_SIZE + paged.length} of {filtered.length} filtered ({bookings.length} total){(dateRange.from || dateRange.to) && !dateError ? ` · ${dateRange.from || "…"} → ${dateRange.to || "…"}` : ""}</span>
+        <div>
+          {(query || status !== "all" || dateRange.from || dateRange.to) && <button type="button" onClick={() => { setQuery(""); setStatus("all"); clearRange(); }}>Clear all filters</button>}
+          {pageCount > 1 && <><button type="button" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page">Prev</button><span className="page-indicator">{currentPage} / {pageCount}</span><button type="button" onClick={() => setPage(currentPage + 1)} disabled={currentPage === pageCount} aria-label="Next page">Next</button></>}
+        </div>
       </footer>
     </section>
-    {selected && <div className="drawer-layer"><button type="button" className="drawer-scrim" onClick={closeDrawer} aria-label="Close booking details" tabIndex={-1} /><aside ref={drawerRef} className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="booking-drawer-title" onKeyDown={trapDrawer}><header><div><Badge tone={tones[selected.status]} dot>{selected.status === "pending" ? "pending payment" : selected.status}</Badge><h2 id="booking-drawer-title">{selected.eventTitle}</h2><span>{selected.id}</span></div><button ref={closeRef} type="button" className="icon-button" onClick={closeDrawer} aria-label="Close booking details"><Icon name="x" /></button></header><div className="drawer-invitee"><Avatar name={selected.invitee} size="lg" /><div><strong>{selected.invitee}</strong><span>{selected.email}</span></div></div><div className="detail-list"><div><Icon name="calendar" /><span><small>Organizer date</small><strong>{new Intl.DateTimeFormat("en-US", { timeZone: workspaceTimeZone, weekday: "long", year: "numeric", month: "long", day: "numeric" }).format(new Date(selected.startsAt))}</strong></span></div><div><Icon name="clock" /><span><small>Organizer time</small><strong>{selected.timeLabel}</strong><em>{workspaceTimeZone}</em>{selected.timezone !== workspaceTimeZone && <em>Invitee timezone: {selected.timezone}</em>}</span></div>{selected.location && <div><Icon name="video" /><span><small>Location</small><strong>{selected.location}</strong></span></div>}<div><Icon name="video" /><span><small>Calendar sync</small><strong>{selected.notificationStatus.replaceAll("_", " ").toLowerCase()}</strong><em>{notificationCopy(selected.notificationStatus)}</em></span></div><div><Icon name="team" /><span><small>Host</small><strong>{selected.hostName}</strong></span></div></div>{selected.answers.length > 0 && <section className="drawer-answer"><h3>Custom answers</h3>{selected.answers.map((answer, index) => <p key={answer.questionId ?? `${answer.questionLabel}-${index}`}><strong>{answer.questionLabel}</strong><br />{answerText(answer.value)}</p>)}</section>}{selected.cancellationReason && <section className="drawer-answer"><h3>Cancellation reason</h3><p>{selected.cancellationReason}</p></section>}{selected.notes && <section className="drawer-answer"><h3>Invitee notes</h3><p>{selected.notes}</p></section>}{canManage && selected.status !== "canceled" && selected.eventSlug && <div className="manage-row"><span>Organizer actions</span>{selected.status === "confirmed" && <Link href={`/manage/${selected.id}/reschedule?slug=${encodeURIComponent(selected.eventSlug)}`}>Reschedule</Link>}<Link href={`/manage/${selected.id}/cancel?slug=${encodeURIComponent(selected.eventSlug)}`}>Cancel</Link></div>}</aside></div>}
+    {selected && <div className="drawer-layer"><button type="button" className="drawer-scrim" onClick={closeDrawer} aria-label="Close booking details" tabIndex={-1} /><aside ref={drawerRef} className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="booking-drawer-title" onKeyDown={trapDrawer}><header><div><Badge tone={tones[selected.status]} dot>{selected.status === "pending" ? "pending payment" : selected.status}</Badge><h2 id="booking-drawer-title">{selected.eventTitle}</h2><span>{selected.id}</span></div><button ref={closeRef} type="button" className="icon-button" onClick={closeDrawer} aria-label="Close booking details"><Icon name="x" /></button></header><div className="drawer-invitee"><Avatar name={selected.invitee} size="lg" /><div><strong>{selected.invitee}</strong><span>{selected.email}</span></div></div><div className="detail-list"><div><Icon name="calendar" /><span><small>Organizer date</small><strong>{new Intl.DateTimeFormat("en-US", { timeZone: workspaceTimeZone, weekday: "long", year: "numeric", month: "long", day: "numeric" }).format(new Date(selected.startsAt))}</strong></span></div><div><Icon name="clock" /><span><small>Organizer time</small><strong>{selected.timeLabel}</strong><em>{workspaceTimeZone}</em>{selected.timezone !== workspaceTimeZone && <em>Invitee timezone: {selected.timezone}</em>}</span></div>{selected.location && <div><Icon name="video" /><span><small>Location</small><strong>{selected.location}</strong></span></div>}<div><Icon name="video" /><span><small>Calendar sync</small><strong>{selected.notificationStatus.replaceAll("_", " ").toLowerCase()}</strong><em>{notificationCopy(selected.notificationStatus)}</em></span></div><div><Icon name="team" /><span><small>Host</small><strong>{selected.hostName}</strong></span></div></div>{selected.answers.length > 0 && <section className="drawer-answer"><h3>Custom answers</h3>{selected.answers.map((answer, index) => <p key={answer.questionId ?? `${answer.questionLabel}-${index}`}><strong>{answer.questionLabel}</strong><br />{answerText(answer.value)}</p>)}</section>}{selected.cancellationReason && <section className="drawer-answer"><h3>Cancellation reason</h3><p>{selected.cancellationReason}</p></section>}{selected.notes && <section className="drawer-answer"><h3>Invitee notes</h3><p>{selected.notes}</p></section>}{selected.status !== "canceled" && <div className="manage-row"><span>Calendar</span><button type="button" onClick={() => downloadBookingCalendar(selected)}>Add to calendar (.ics)</button></div>}{canManage && selected.status !== "canceled" && selected.eventSlug && <div className="manage-row"><span>Organizer actions</span>{selected.status === "confirmed" && <Link href={`/manage/${selected.id}/reschedule?slug=${encodeURIComponent(selected.eventSlug)}`}>Reschedule</Link>}<Link href={`/manage/${selected.id}/cancel?slug=${encodeURIComponent(selected.eventSlug)}`}>Cancel</Link></div>}</aside></div>}
   </div>;
 }

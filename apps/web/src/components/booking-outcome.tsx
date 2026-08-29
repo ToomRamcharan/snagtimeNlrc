@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { BookingSlot, BookingSummary, WorkspaceBranding } from "@/lib/contracts";
 import { frontendApi } from "./api-adapter";
 import { clearTerminalBookingAttempt } from "./booking-attempt";
+import { downloadSummaryCalendar } from "./download-calendar";
 import { retainBookingRecoveryAuthority, shareBookingRecoveryLoad } from "./booking-recovery-load";
 import { foregroundForBackground } from "./brand-contrast";
 import { claimOneUseLinkAuthority } from "./one-use-link-authority";
@@ -115,7 +116,7 @@ export function ConfirmationView({ slug, bookingId, payment, readCapability, can
   if (booking.status === "PENDING_PAYMENT") return <PaymentPending booking={booking} branding={branding} payment={payment} slug={slug} />;
   if (booking.status === "CANCELLED") return <ManageError title="This booking is canceled" description="The booking is no longer active." />;
   const slugQuery = `slug=${encodeURIComponent(slug)}`;
-  return <div className="public-page outcome-page"><BrandHeader branding={branding} /><main className="outcome-shell"><div className="success-mark" style={{ color: branding?.accentColor }}><Icon name="check" size={34} /></div><span className="outcome-eyebrow">Booking confirmed</span><h1>You’re booked, {booking.inviteeName}.</h1><p>Your meeting details are ready. Keep this page handy if you need to make a change.</p><BookingCard booking={booking} branding={branding} /><div className="manage-row"><span>Need to make a change?</span><Link href={`/manage/${booking.id}/reschedule?${slugQuery}`}>Reschedule</Link><i>·</i><Link href={`/manage/${booking.id}/cancel?${slugQuery}`}>Cancel</Link></div><small className="reference">Booking reference · {booking.id}</small></main><PublicFooter branding={branding} /></div>;
+  return <div className="public-page outcome-page"><BrandHeader branding={branding} /><main className="outcome-shell"><div className="success-mark" style={{ color: branding?.accentColor }}><Icon name="check" size={34} /></div><span className="outcome-eyebrow">Booking confirmed</span><h1>You’re booked, {booking.inviteeName}.</h1><p>Your meeting details are ready. Keep this page handy if you need to make a change.</p><BookingCard booking={booking} branding={branding} /><div className="manage-row"><ActionButton variant="secondary" onClick={() => downloadSummaryCalendar(booking, bookingLocation(booking), slug)}><Icon name="download" size={15} />Add to calendar</ActionButton></div><div className="manage-row"><span>Need to make a change?</span><Link href={`/manage/${booking.id}/reschedule?${slugQuery}`}>Reschedule</Link><i>·</i><Link href={`/manage/${booking.id}/cancel?${slugQuery}`}>Cancel</Link></div><small className="reference">Booking reference · {booking.id}</small></main><PublicFooter branding={branding} /></div>;
 }
 
 export function CancelBookingView({ bookingId, slug = "" }: { bookingId: string; slug?: string }) {
